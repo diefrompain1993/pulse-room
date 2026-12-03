@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Pulse Room · SoundCloud вместе</title>
+  <link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css">
+  <script defer src="vendor/peerjs.min.js"></script>
+  <script defer src="vendor/widget.js"></script>
+  <script defer src="room.js"></script>
+</head>
+<body>
+  <header><span class="brand"><i aria-hidden="true">∿</i> Pulse Room</span><span class="service">для SoundCloud</span></header>
+  <main>
+    <section id="lobby" class="layout">
+      <div class="intro">
+        <h1>Слушаем<br><em>вместе.</em></h1>
+        <p>Создай комнату и отправь друзьям ссылку. У каждого заиграет один и тот же трек SoundCloud.</p>
+        <button id="create" class="primary">Создать комнату</button>
+        <form id="joinForm">
+          <label for="code">Есть код комнаты?</label>
+          <div class="row"><input id="code" placeholder="Код от друга" maxlength="24" autocomplete="off" spellcheck="false" required><button>Войти</button></div>
+        </form>
+      </div>
+      <div class="poster" aria-hidden="true"><div class="disc"><div class="discLabel"><b>∿</b></div></div><div class="posterText">Pulse<br><em>Room</em></div></div>
+    </section>
+    <section id="joining" hidden><h1>Входим<br><em>в комнату.</em></h1><p class="hint">Соединяемся с ведущим…</p></section>
+    <section id="room" hidden>
+      <div class="roomHead"><div><p id="role" class="eyebrow"></p><h1>Комната</h1></div><button id="leave" class="quiet">Выйти</button></div>
+      <div class="roomLayout">
+        <article class="panel">
+          <h2>Плеер</h2>
+          <div id="empty">Вставь ссылку на первый трек ниже.</div>
+          <div id="player"></div>
+          <p id="playerStatus" class="hint" role="status"></p>
+          <div id="controls" hidden>
+            <button id="toggle" class="primary">Играть для всех</button>
+            <label for="seek" class="time">Позиция в комнате <output id="clock">0:00</output></label>
+            <input id="seek" type="range" min="0" max="1" value="0" step="1000" disabled>
+          </div>
+          <form id="trackForm"><label for="track">Ссылка на трек SoundCloud</label><div class="row"><input id="track" type="url" required placeholder="https://soundcloud.com/автор/трек"><button>Открыть</button></div></form>
+        </article>
+        <aside class="panel invite"><h2>Пригласить друзей</h2><p>Отправь ссылку в чат. Друзья сразу попадут в эту комнату.</p><button id="copy" class="primary">Скопировать ссылку</button><input id="inviteUrl" class="inviteUrl" aria-label="Ссылка на комнату" readonly hidden><p class="hint">Код для входа вручную</p><div id="roomCode"></div><div class="members"><span>В комнате</span><strong id="count">1</strong></div><p class="hint">Комната открыта, пока ведущий держит вкладку открытой.</p></aside>
+      </div>
+    </section>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
