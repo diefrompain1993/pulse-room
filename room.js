@@ -9,6 +9,7 @@ let peer, uplink, hosting = false, roomCode = "", members = 1, connectTimer;
 let state = blank(), widget, ready = false, lastBroadcast = 0, loadingTimer;
 let guestSyncSequence = 0, lastPlayTry = -Infinity, seeking = false;
 let guestPlaying = false;
+let queue = [], queueSupported = true, finished = false;
 
 function blank() {
   return { track: "", epoch: "", playing: false, position: 0, duration: 0, at: now() };
@@ -42,14 +43,35 @@ function updateTransport() {
   const seconds = Math.floor(ms / 1000);
   $("clock").textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
-function snapshot() {
-  return { type: "state", track: state.track, epoch: state.epoch, playing: state.playing,
-    position: position(), duration: state.duration, members };
+function renderQueue() {
+  const rows = queue.map(url => {
+    const [, artist, track] = new URL(url).pathname.split("/");
+    const row = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    link.textContent = track.replaceAll("-", " ");
+    const by = document.createElement("small");
+    by.textContent = artist;
+    row.append(link, by);
+    return row;
+  });
+  $("queueList").replaceChildren(...rows);
+  $("queueEmpty").hidden = queue.length > 0;
+  $("queueEmpty").textContent = queueSupported ? "Пока ничего. Добавь трек по ссылке." :
+    "Для общей очереди ведущему нужно обновить сайт или расширение и создать новую комнату.";
+  $("addTrack").disabled = !queueSupported;
+  $("nextTrack").hidden = !queue.length;
 }
-function broadcast() {
+function snapshot(includeQueue) {
+  return { type: "state", track: state.track, epoch: state.epoch, playing: state.playing,
+    position: position(), duration: state.duration, members, queueSupported: true,
+    ...(includeQueue ? { queue } : {}) };
+}
+function broadcast(includeQueue = false) {
   if (!hosting) return;
   lastBroadcast = now();
-  const message = snapshot();
+  const message = snapshot(includeQueue);
+  if (includeQueue) renderQueue();
   for (const conn of connections) if (conn.open) conn.send(message);
   updateTransport();
 }
@@ -82,7 +104,7 @@ function syncGuest(force = false) {
     }
   });
 }
-function mountPlayer() {
+function mountPlayer(autoplay = false) {
   clearPlayer();
   $("empty").hidden = !!state.track;
   $("controls").hidden = !state.track;
@@ -108,11 +130,25 @@ function mountPlayer() {
       broadcast();
     });
     updateTransport();
-    if (hosting) broadcast(); else syncGuest(true);
+    if (hosting) {
+      broadcast();
+      if (autoplay) {
+        setPlayerMessage("Запускаем следующий трек. Если звука нет, нажми ▶ в плеере.");
+        current.play();
+      }
+    } else syncGuest(true);
   });
   on(E.ERROR, () => {
     clearTimeout(loadingTimer);
-    if (hosting) { anchor(position()); state.playing = false; broadcast(); }
+    if (hosting) {
+      const keepPlaying = autoplay || state.playing;
+      if (queue.length) {
+        $("notice").textContent = "SoundCloud не открыл трек. Переходим к следующему в очереди.";
+        advance(keepPlaying);
+        return;
+      }
+      finished = true; anchor(position()); state.playing = false; broadcast();
+    }
     ready = false; updateTransport();
     setPlayerMessage("SoundCloud не воспроизводит этот трек. Проверь ссылку или выбери другой.");
   });
@@ -120,6 +156,7 @@ function mountPlayer() {
     guestPlaying = true;
     setPlayerMessage("Общие кнопки под плеером управляют музыкой у всех.");
     if (!hosting) { syncGuest(true); return; }
+    finished = false;
     anchor(Number.isFinite(data?.currentPosition) ? data.currentPosition : position());
     state.playing = true; broadcast();
   });
@@ -139,8 +176,18 @@ function mountPlayer() {
   });
   on(E.FINISH, () => {
     guestPlaying = false;
-    if (hosting) { state.playing = false; anchor(0); broadcast(); }
+    if (!hosting) return;
+    if (queue.length) { advance(true); return; }
+    finished = true; state.playing = false; anchor(0); broadcast();
   });
+}
+function selectTrack(url, autoplay) {
+  finished = false;
+  state = { ...blank(), track: url, epoch: crypto.randomUUID() };
+  mountPlayer(autoplay); broadcast(true);
+}
+function advance(autoplay) {
+  if (queue.length) selectTrack(queue.shift(), autoplay);
 }
 function acceptSnapshot(s) {
   if (!s || s.type !== "state" || typeof s.track !== "string" ||
@@ -150,18 +197,30 @@ function acceptSnapshot(s) {
   const toggled = state.playing !== s.playing;
   state = { track: s.track, epoch: s.epoch, position: s.position, playing: s.playing, duration: s.duration, at: now() };
   members = s.members; onlineCount();
+  if (Array.isArray(s.queue)) {
+    queue = s.queue.filter(url => typeof url === "string" && canonical(url) === url && url);
+    queueSupported = true;
+    renderQueue();
+  } else if (queueSupported !== (s.queueSupported === true)) {
+    queueSupported = s.queueSupported === true;
+    renderQueue();
+  }
   if (changed) mountPlayer();
   else syncGuest(jumped || toggled);
   updateTransport();
 }
 function applyCommand(cmd) {
-  if (!cmd || cmd.type !== "command" || cmd.epoch !== state.epoch) return;
-  if (cmd.action === "track") {
+  if (!cmd || cmd.type !== "command") return;
+  // Appends belong to the room, even if the song changes while a request is in flight.
+  if (cmd.action === "enqueue" || cmd.action === "track") {
     const url = canonical(cmd.url);
     if (!url) return;
-    state = { ...blank(), track: url, epoch: crypto.randomUUID() };
-    mountPlayer(); broadcast(); return;
+    if (!state.track || finished) selectTrack(url, finished);
+    else { queue.push(url); broadcast(true); }
+    return;
   }
+  if (cmd.epoch !== state.epoch) return;
+  if (cmd.action === "next") { advance(state.playing || !ready); return; }
   if (!ready) return;
   if (cmd.action === "play") {
     widget.play();
@@ -198,6 +257,7 @@ function leave(message = "") {
   const old = peer; peer = null; uplink = null;
   connections.clear(); old?.destroy();
   hosting = false; roomCode = ""; members = 1; state = blank(); seeking = false;
+  queue = []; queueSupported = true; finished = false; renderQueue();
   mountPlayer(); busy(false);
   $("joining").hidden = true; $("inviteUrl").hidden = true;
   if (!message) history.replaceState(null, "", location.pathname);
@@ -214,7 +274,7 @@ function start(isHost, code) {
   local.on("connection", active(conn => {
     if (!hosting) { conn.close(); return; }
     conn.on("open", active(() => {
-      connections.add(conn); members = 1 + connections.size; onlineCount(); broadcast();
+      connections.add(conn); members = 1 + connections.size; onlineCount(); broadcast(true);
     }));
     conn.on("data", active(data => { if (connections.has(conn)) applyCommand(data); }));
     const drop = active(() => {
@@ -270,8 +330,10 @@ $("trackForm").onsubmit = event => {
   event.preventDefault();
   const url = canonical($("track").value.trim());
   if (!url) { $("notice").textContent = "Вставь полный адрес отдельного трека вида https://soundcloud.com/автор/трек."; return; }
-  $("notice").textContent = ""; command("track", { url }); $("track").value = "";
+  if (!queueSupported) return;
+  $("notice").textContent = ""; command("enqueue", { url }); $("track").value = "";
 };
+$("nextTrack").onclick = () => command("next");
 $("toggle").onclick = () => {
   if (!hosting && !state.playing && ready) widget.play();
   command(state.playing ? "pause" : "play");

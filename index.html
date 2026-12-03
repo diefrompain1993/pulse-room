@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Pulse Room · SoundCloud вместе</title>
-  <link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icon.png"><link rel="stylesheet" href="style.css?v=1.2">
   <script defer src="vendor/peerjs.min.js"></script>
   <script defer src="vendor/widget.js"></script>
-  <script defer src="room.js"></script>
+  <script defer src="room.js?v=1.2"></script>
 </head>
 <body>
   <header><span class="brand"><i aria-hidden="true">∿</i> Pulse Room</span><span class="service">для SoundCloud</span></header>
@@ -36,10 +36,16 @@
           <p id="playerStatus" class="hint" role="status"></p>
           <div id="controls" hidden>
             <button id="toggle" class="primary">Играть для всех</button>
+            <button id="nextTrack" class="quiet" hidden>Следующий трек</button>
             <label for="seek" class="time">Позиция в комнате <output id="clock">0:00</output></label>
             <input id="seek" type="range" min="0" max="1" value="0" step="1000" disabled>
           </div>
-          <form id="trackForm"><label for="track">Ссылка на трек SoundCloud</label><div class="row"><input id="track" type="url" required placeholder="https://soundcloud.com/автор/трек"><button>Открыть</button></div></form>
+          <section class="queue" aria-labelledby="queueTitle">
+            <h2 id="queueTitle">Общая очередь</h2>
+            <form id="trackForm"><label for="track">Ссылка на трек SoundCloud</label><div class="row"><input id="track" type="url" required placeholder="https://soundcloud.com/автор/трек"><button id="addTrack">Добавить</button></div></form>
+            <p id="queueEmpty" class="hint">Пока ничего. Добавь трек по ссылке.</p>
+            <ol id="queueList" aria-label="Следующие треки"></ol>
+          </section>
         </article>
         <aside class="panel invite"><h2>Пригласить друзей</h2><p>Отправь ссылку в чат. Друзья сразу попадут в эту комнату.</p><button id="copy" class="primary">Скопировать ссылку</button><input id="inviteUrl" class="inviteUrl" aria-label="Ссылка на комнату" readonly hidden><p class="hint">Код для входа вручную</p><div id="roomCode"></div><div class="members"><span>В комнате</span><strong id="count">1</strong></div><p class="hint">Комната открыта, пока ведущий держит вкладку открытой.</p></aside>
       </div>
